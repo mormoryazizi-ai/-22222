@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تبدیل متن به گفتار فارسی</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-left-color: #6366f1;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+            display: none; /* Initially hidden */
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #4f46e5;
+            cursor: pointer;
+            box-shadow: 0 0 2px rgba(0,0,0,0.5);
+            margin-top: -6px; /* Center the thumb vertically */
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div class="bg-white shadow-xl rounded-2xl p-8 max-w-lg w-full flex flex-col items-center gap-6 border border-gray-200">
+        <h1 class="text-3xl font-bold text-gray-800">تبدیل متن به گفتار</h1>
+        <p class="text-gray-600 text-center">متن خود را وارد کنید، لحن و صدا را انتخاب کنید و سپس دکمه تولید صوت را فشار دهید. می‌توانید از قابلیت تحلیل لحن، خلاصه‌سازی، بازنویسی، بخش‌بندی هوشمند و اکولایزر نیز استفاده کنید.</p>
+        
+        <textarea id="textInput"
+               class="w-full p-3 h-32 rounded-xl border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors duration-200 text-center resize-none"
+               placeholder="متن خود را اینجا وارد کنید">این یک متن آزمایشی است. آیا می‌خواهید لحن آن را بررسی کنید؟</textarea>
+        
+        <div class="w-full flex flex-col sm:flex-row gap-4 items-center">
+            <label for="toneSelect" class="text-gray-700">لحن:</label>
+            <select id="toneSelect" class="flex-1 w-full p-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors duration-200">
+                <option value="fluently and naturally">طبیعی و روان</option>
+                <option value="happily">شاد و پرانرژی</option>
+                <option value="sadly">غمگین و ناراحت</option>
+                <option value="angrily">عصبانی و جدی</option>
+                <option value="calmly">آرام و مطمئن</option>
+                <option value="like a novel">رمان گونه</option>
+            </select>
+            <label for="voiceSelect" class="text-gray-700">صدا:</label>
+            <select id="voiceSelect" class="flex-1 w-full p-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors duration-200">
+                <option value="Charon">صدای مردانه (معمولی)</option>
+                <option value="Laomedeia">صدای زنانه</option>
+                <option value="Leda">صدای کودکانه</option>
+                <option value="Gacrux">صدای مرد مسن</option>
+                <option value="Achird">صدای مردانه (مهربان)</option>
+                <option value="Algenib">صدای مردانه (بم)</option>
+            </select>
+        </div>
+
+        <div class="w-full grid grid-cols-2 sm:grid-cols-3 gap-4">
+            <button id="analyzeToneButton"
+                    class="flex items-center justify-center gap-2 py-3 px-6 text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-4 focus:ring-green-500/50 rounded-xl font-semibold transition-all duration-300 transform active:scale-95">
+                <span class="text-lg">✨</span> تحلیل لحن
+            </button>
+            <button id="summarizeButton"
+                    class="flex items-center justify-center gap-2 py-3 px-6 text-white bg-purple-600 hover:bg-purple-700 focus:outline-none focus:ring-4 focus:ring-purple-500/50 rounded-xl font-semibold transition-all duration-300 transform active:scale-95">
+                <span class="text-lg">✨</span> خلاصه کن
+            </button>
+            <button id="rewriteButton"
+                    class="flex items-center justify-center gap-2 py-3 px-6 text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-500/50 rounded-xl font-semibold transition-all duration-300 transform active:scale-95">
+                <span class="text-lg">✨</span> بازنویسی متن
+            </button>
+        </div>
+
+        <!-- Equalizer and Visualizer Section -->
+        <div class="w-full flex flex-col gap-4 mt-4">
+            <h3 class="text-lg font-bold text-center text-gray-800">تنظیمات اکولایزر</h3>
+            
+            <canvas id="audioVisualizer" class="w-full h-24 bg-gray-100 rounded-xl border border-gray-300"></canvas>
+
+            <div class="grid grid-cols-3 gap-4">
+                <div class="flex flex-col items-center gap-2">
+                    <label for="lowFreq" class="text-sm text-gray-700">فرکانس پایین</label>
+                    <input type="range" id="lowFreq" min="-20" max="20" value="0" step="0.5" class="w-full h-2 rounded-lg appearance-none cursor-pointer bg-gray-200">
+                </div>
+                <div class="flex flex-col items-center gap-2">
+                    <label for="midFreq" class="text-sm text-gray-700">فرکانس میانی</label>
+                    <input type="range" id="midFreq" min="-20" max="20" value="0" step="0.5" class="w-full h-2 rounded-lg appearance-none cursor-pointer bg-gray-200">
+                </div>
+                <div class="flex flex-col items-center gap-2">
+                    <label for="highFreq" class="text-sm text-gray-700">فرکانس بالا</label>
+                    <input type="range" id="highFreq" min="-20" max="20" value="0" step="0.5" class="w-full h-2 rounded-lg appearance-none cursor-pointer bg-gray-200">
+                </div>
+            </div>
+        </div>
+        <!-- End of Equalizer Section -->
+
+        <div class="w-full flex flex-col sm:flex-row gap-4">
+            <button id="generateButton"
+                    class="flex-1 flex items-center justify-center gap-2 py-3 px-6 text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/50 rounded-xl font-semibold transition-all duration-300 transform active:scale-95">
+                <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M4 4h7v7H4V4zm0 9h7v7H4v-7zM13 4h7v7h-7V4zm0 9h7v7h-7v-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+                </svg>
+                تولید صوت
+            </button>
+            <button id="playButton" disabled
+                    class="flex-1 flex items-center justify-center gap-2 py-3 px-6 text-white bg-gray-500 hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-gray-400/50 rounded-xl font-semibold transition-all duration-300 transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+                <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path>
+                </svg>
+                پخش
+            </button>
+            <button id="downloadButton" disabled
+                    class="flex-1 flex items-center justify-center gap-2 py-3 px-6 text-white bg-gray-500 hover:bg-gray-600 focus:outline-none focus:ring-4 focus:ring-gray-400/50 rounded-xl font-semibold transition-all duration-300 transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M10 2a1 1 0 011 1v7.586l1.293-1.293a1 1 0 011.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 111.414-1.414L9 10.586V3a1 1 0 011-1z" clip-rule="evenodd" fill-rule="evenodd"></path>
+                    <path d="M5 15a1 1 0 011 1v2a1 1 0 001 1h6a1 1 0 001-1v-2a1 1 0 112 0v2a3 3 0 01-3 3H7a3 3 0 01-3-3v-2a1 1 0 011-1z" clip-rule="evenodd" fill-rule="evenodd"></path>
+                </svg>
+                دانلود
+            </button>
+        </div>
+
+        <div id="loading" class="spinner"></div>
+        <p id="statusMessage" class="text-sm text-gray-500 hidden"></p>
+        
+        <audio id="audioPlayer" class="hidden"></audio>
+    </div>
+
+    <!-- Custom message box for displaying the summary -->
+    <div id="summaryModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden">
+      <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white text-right">
+        <h3 class="text-lg leading-6 font-medium text-gray-900 text-center">خلاصه متن</h3>
+        <div class="mt-2 py-3 px-2">
+          <p id="summaryText" class="text-sm text-gray-500"></p>
+        </div>
+        <div class="mt-4 flex justify-center">
+          <button id="closeModalButton"
+            class="px-4 py-2 bg-indigo-600 text-white text-base font-medium rounded-md w-1/2 shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors duration-200">
+            بستن
+          </button>
+        </div>
+      </div>
+    </div>
+    
+    <script type="module">
+        // این اسکریپت از مدل‌های هوش مصنوعی برای تبدیل متن به گفتار، تحلیل لحن، خلاصه‌سازی و بازنویسی متن استفاده می‌کند.
+        // نسخه جدید قابلیت‌های اکولایزر سه‌بانده و نمایشگر صوتی را نیز اضافه کرده و دکمه‌های تولید و پخش را از هم جدا کرده است.
+
+        const textInput = document.getElementById('textInput');
+        const toneSelect = document.getElementById('toneSelect');
+        const voiceSelect = document.getElementById('voiceSelect');
+        const analyzeToneButton = document.getElementById('analyzeToneButton');
+        const summarizeButton = document.getElementById('summarizeButton');
+        const rewriteButton = document.getElementById('rewriteButton');
+        const generateButton = document.getElementById('generateButton');
+        const playButton = document.getElementById('playButton');
+        const downloadButton = document.getElementById('downloadButton');
+        const loadingSpinner = document.getElementById('loading');
+        const statusMessage = document.getElementById('statusMessage');
+        const summaryModal = document.getElementById('summaryModal');
+        const summaryTextElement = document.getElementById('summaryText');
+        const closeModalButton = document.getElementById('closeModalButton');
+        
+        // عناصر مربوط به اکولایزر و نمایشگر صوتی
+        const visualizerCanvas = document.getElementById('audioVisualizer');
+        const lowFreqSlider = document.getElementById('lowFreq');
+        const midFreqSlider = document.getElementById('midFreq');
+        const highFreqSlider = document.getElementById('highFreq');
+        const canvasCtx = visualizerCanvas.getContext('2d');
+        
+        let isProcessing = false;
+        let audioContext = null;
+        let audioBufferSource = null;
+        let analyser = null;
+        let filters = [];
+        let audioBuffer = null;
+        let animationFrameId = null;
+
+        // تابع کمکی برای نمایش پیام‌های وضعیت
+        function setStatus(message) {
+            statusMessage.textContent = message;
+            statusMessage.style.display = message ? 'block' : 'none';
+        }
+
+        // تابع کمکی برای مدیریت وضعیت بارگذاری و دکمه‌ها
+        function setLoading(loading) {
+            isProcessing = loading;
+            if (loading) {
+                loadingSpinner.style.display = 'block';
+                generateButton.disabled = true;
+                playButton.disabled = true;
+                downloadButton.disabled = true;
+                analyzeToneButton.disabled = true;
+                summarizeButton.disabled = true;
+                rewriteButton.disabled = true;
+            } else {
+                loadingSpinner.style.display = 'none';
+                generateButton.disabled = false;
+                playButton.disabled = !audioBuffer;
+                downloadButton.disabled = !audioBuffer;
+                analyzeToneButton.disabled = false;
+                summarizeButton.disabled = false;
+                rewriteButton.disabled = false;
+            }
+        }
+
+        // تابع کمکی برای تبدیل Base64 به ArrayBuffer
+        function base64ToArrayBuffer(base64) {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        // تابع کمکی برای تبدیل داده خام PCM به فایل WAV
+        function pcmToWav(pcmData, sampleRate) {
+            const numChannels = 1;
+            const bytesPerSample = 2;
+            const numSamples = pcmData.length;
+
+            const buffer = new ArrayBuffer(44 + numSamples * bytesPerSample);
+            const view = new DataView(buffer);
+
+            // نوشتن هدر RIFF
+            writeString(view, 0, 'RIFF');
+            view.setUint32(4, 36 + numSamples * bytesPerSample, true);
+            writeString(view, 8, 'WAVE');
+
+            // نوشتن هدر FMT
+            writeString(view, 12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true); // فرمت صوتی: PCM
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * numChannels * bytesPerSample, true);
+            view.setUint16(32, numChannels * bytesPerSample, true);
+            view.setUint16(34, bytesPerSample * 8, true); // عمق بیت
+
+            // نوشتن هدر DATA
+            writeString(view, 36, 'data');
+            view.setUint32(40, numSamples * bytesPerSample, true);
+
+            // نوشتن داده PCM
+            let offset = 44;
+            for (let i = 0; i < numSamples; i++) {
+                view.setInt16(offset, pcmData[i], true);
+                offset += bytesPerSample;
+            }
+
+            return new Blob([view], { type: 'audio/wav' });
+        }
+
+        function writeString(view, offset, string) {
+            for (let i = 0; i < string.length; i++) {
+                view.setUint8(offset + i, string.charCodeAt(i));
+            }
+        }
+
+        const maxRetries = 5;
+        const baseDelay = 1000; // 1 ثانیه
+
+        // تابع خلاصه‌سازی متن با استفاده از Gemini API
+        async function summarizeText() {
+            const text = textInput.value;
+            if (!text || text.split(/\s+/).length < 20) {
+                summaryTextElement.textContent = "لطفاً یک متن طولانی‌تر وارد کنید تا بتوان آن را خلاصه کرد.";
+                summaryModal.style.display = 'block';
+                return;
+            }
+
+            setStatus("در حال خلاصه‌سازی متن...");
+            setLoading(true);
+
+            const prompt = `Summarize the following text in Persian. The summary should include the main points so that the reader understands the original content.
+            Text: "${text}"`;
+
+            let retries = 0;
+            let response = null;
+
+            while (retries < maxRetries) {
+                try {
+                    const chatHistory = [{ role: "user", parts: [{ text: prompt }] }];
+                    const payload = { contents: chatHistory };
+                    const apiKey = "";
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+                    response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        break;
+                    } else {
+                        const delay = baseDelay * Math.pow(2, retries);
+                        console.warn(`API call failed with status ${response.status} (${response.statusText}). Retrying in ${delay}ms...`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        retries++;
+                    }
+                } catch (error) {
+                    console.error("خطا در برقراری ارتباط با API:", error);
+                    setStatus("خطا در خلاصه‌سازی متن. لطفاً مجدداً تلاش کنید.");
+                    setLoading(false);
+                    return;
+                }
+            }
+
+            if (!response || !response.ok) {
+                console.error("تلاش‌های مجدد API ناموفق بود.");
+                setStatus("خطا در خلاصه‌سازی متن. لطفاً مجدداً تلاش کنید.");
+                setLoading(false);
+                return;
+            }
+            
+            try {
+                const result = await response.json();
+                const summary = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (summary) {
+                    summaryTextElement.textContent = summary;
+                    summaryModal.style.display = 'block';
+                    setStatus("خلاصه‌سازی با موفقیت انجام شد.");
+                } else {
+                    setStatus("خلاصه قابل دریافت نیست. لطفاً مجدداً تلاش کنید.");
+                }
+            } catch (error) {
+                console.error("خطا در پردازش پاسخ API:", error);
+                setStatus("خطا در پردازش خلاصه. لطفاً مجدداً تلاش کنید.");
+            } finally {
+                setLoading(false);
+            }
+        }
+        
+        // تابع بازنویسی متن با استفاده از Gemini API
+        async function rewriteText() {
+            const text = textInput.value;
+            if (!text || text.trim() === '') {
+                setStatus("لطفاً متنی برای بازنویسی وارد کنید.");
+                return;
+            }
+
+            setStatus("در حال بازنویسی متن...");
+            setLoading(true);
+
+            const prompt = `Rewrite the following Persian text to be more professional and clear, while preserving the original meaning.
+            متن: "${text}"`;
+
+            let retries = 0;
+            let response = null;
+
+            while (retries < maxRetries) {
+                try {
+                    const chatHistory = [{ role: "user", parts: [{ text: prompt }] }];
+                    const payload = { contents: chatHistory };
+                    const apiKey = "";
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+                    response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        break;
+                    } else {
+                        const delay = baseDelay * Math.pow(2, retries);
+                        console.warn(`API call failed with status ${response.status} (${response.statusText}). Retrying in ${delay}ms...`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        retries++;
+                    }
+                } catch (error) {
+                    console.error("خطا در برقراری ارتباط با API:", error);
+                    setStatus("خطا در بازنویسی متن. لطفاً مجدداً تلاش کنید.");
+                    setLoading(false);
+                    return;
+                }
+            }
+
+            if (!response || !response.ok) {
+                console.error("تلاش‌های مجدد API ناموفق بود.");
+                setStatus("خطا در بازنویسی متن. لطفاً مجدداً تلاش کنید.");
+                setLoading(false);
+                return;
+            }
+            
+            try {
+                const result = await response.json();
+                const rewrittenText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (rewrittenText) {
+                    textInput.value = rewrittenText;
+                    setStatus("بازنویسی با موفقیت انجام شد.");
+                } else {
+                    setStatus("متن بازنویسی شده قابل دریافت نیست. لطفاً مجدداً تلاش کنید.");
+                }
+            } catch (error) {
+                console.error("خطا در پردازش پاسخ API:", error);
+                setStatus("خطا در پردازش بازنویسی. لطفاً مجدداً تلاش کنید.");
+            } finally {
+                setLoading(false);
+            }
+        }
+        
+        // تابع تحلیل لحن متن با استفاده از Gemini API
+        async function analyzeTone() {
+            const text = textInput.value;
+            if (!text) {
+                setStatus("لطفاً متنی برای تحلیل وارد کنید.");
+                return;
+            }
+
+            setStatus("در حال تحلیل لحن متن...");
+            setLoading(true);
+            
+            const allowedTones = ["fluently and naturally", "happily", "sadly", "angrily", "calmly", "like a novel"];
+            
+            const prompt = `متن زیر را بررسی کرده و لحن مناسب آن را از لیست [${allowedTones.join(', ')}] به صورت یک شی JSON برگردان. تنها پاسخی که باید بدهی یک شی JSON است. اگر لحن مشخصی یافت نشد، "fluently and naturally" را برگردان.
+            متن: "${text}"`;
+
+            let retries = 0;
+            let response = null;
+
+            while (retries < maxRetries) {
+                try {
+                    const chatHistory = [{ role: "user", parts: [{ text: prompt }] }];
+                    const payload = {
+                        contents: chatHistory,
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            responseSchema: {
+                                type: "OBJECT",
+                                properties: {
+                                    "detectedTone": { "type": "STRING" }
+                                },
+                                "propertyOrdering": ["detectedTone"]
+                            }
+                        }
+                    };
+                    const apiKey = "";
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+                    response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        break;
+                    } else {
+                        const delay = baseDelay * Math.pow(2, retries);
+                        console.warn(`API call failed with status ${response.status} (${response.statusText}). Retrying in ${delay}ms...`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        retries++;
+                    }
+                } catch (error) {
+                    console.error("خطا در برقراری ارتباط با API:", error);
+                    setStatus("خطا در تحلیل لحن. لطفاً مجدداً تلاش کنید.");
+                    setLoading(false);
+                    return;
+                }
+            }
+
+            if (!response || !response.ok) {
+                console.error("تلاش‌های مجدد API ناموفق بود.");
+                setStatus("خطا در تحلیل لحن. لطفاً مجدداً تلاش کنید.");
+                setLoading(false);
+                return;
+            }
+
+            try {
+                const result = await response.json();
+                const jsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!jsonText) {
+                    throw new Error("پاسخ API معتبر نیست.");
+                }
+                const parsedJson = JSON.parse(jsonText);
+                const detectedTone = parsedJson.detectedTone;
+
+                if (allowedTones.includes(detectedTone)) {
+                    toneSelect.value = detectedTone;
+                    setStatus(`لحن تشخیص داده شده: ${toneSelect.options[toneSelect.selectedIndex].text}`);
+                } else {
+                    setStatus("لحن مشخصی تشخیص داده نشد. لحن پیش‌فرض انتخاب شد.");
+                    toneSelect.value = "fluently and naturally";
+                }
+            } catch (error) {
+                console.error("خطا در پردازش پاسخ API:", error);
+                setStatus("خطا در پردازش لحن. لطفاً مجدداً تلاش کنید.");
+            } finally {
+                setLoading(false);
+            }
+        }
+        
+        /**
+         * تابع بخش‌بندی هوشمند متن به جملات طبیعی با استفاده از Gemini API.
+         * این تابع با درخواست از مدل هوش مصنوعی، متن را به صورت معنادار به جملات یا عبارات کوتاه تقسیم می‌کند.
+         * این کار تضمین می‌کند که بخش‌ها از نظر اندازه مناسب باشند و تولید صدا حتی در متون طولانی با کیفیت بالاتری انجام شود.
+         * در صورت عدم موفقیت، null برمی‌گرداند.
+         */
+        async function getNaturalChunks(text) {
+            setStatus("در حال بخش‌بندی هوشمند متن...");
+            
+            const prompt = `متن فارسی زیر را به جملات یا عبارات طبیعی و معنادار تقسیم کنید تا برای تبدیل به گفتار مناسب باشد. تضمین کنید که هیچ بخش بزرگتر از ۲۰۰ کاراکتر نباشد. پاسخ باید یک آرایه JSON از رشته‌ها باشد.
+            متن: "${text}"`;
+
+            let retries = 0;
+            while (retries < maxRetries) {
+                try {
+                    const chatHistory = [{ role: "user", parts: [{ text: prompt }] }];
+                    const payload = {
+                        contents: chatHistory,
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            responseSchema: {
+                                type: "ARRAY",
+                                items: { "type": "STRING" }
+                            }
+                        }
+                    };
+                    const apiKey = "";
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.ok) {
+                        const result = await response.json();
+                        const jsonText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                        if (!jsonText) {
+                           throw new Error("Invalid API response: Content is missing.");
+                        }
+                        
+                        try {
+                            const chunks = JSON.parse(jsonText);
+                            if (Array.isArray(chunks)) {
+                                return chunks;
+                            } else {
+                                throw new Error("API did not return a JSON array.");
+                            }
+                        } catch (parseError) {
+                            console.error("Failed to parse JSON response:", parseError);
+                            throw new Error("Invalid JSON format from API.");
+                        }
+
+                    } else {
+                        const delay = baseDelay * Math.pow(2, retries);
+                        console.warn(`API call for chunking failed with status ${response.status}. Retrying in ${delay}ms...`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        retries++;
+                    }
+                } catch (error) {
+                    console.error("خطا در برقراری ارتباط با API برای بخش‌بندی:", error);
+                    break;
+                }
+            }
+            return null; // در صورت شکست، null برمی‌گرداند
+        }
+
+        // تابع اصلی برای تولید صدا (بدون پخش)
+        async function generateAudio() {
+            if (isProcessing) return;
+            // توقف پخش قبلی اگر در حال پخش است
+            if (audioBufferSource) audioBufferSource.stop();
+            if (audioContext) audioContext.close();
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            audioBuffer = null;
+            
+            const text = textInput.value;
+            const tone = toneSelect.value;
+            const voice = voiceSelect.value;
+
+            if (!text) {
+                setStatus("متنی برای تبدیل وجود ندارد.");
+                return;
+            }
+
+            setStatus("در حال تولید فایل صوتی...");
+            setLoading(true);
+
+            let textChunks = await getNaturalChunks(text);
+            
+            if (!textChunks || textChunks.length === 0) {
+                 setStatus("خطا: بخش‌بندی هوشمند با شکست مواجه شد. لطفاً دوباره تلاش کنید.");
+                 setLoading(false);
+                 return;
+            } else {
+                setStatus("بخش‌بندی هوشمند با موفقیت انجام شد.");
+            }
+
+            let lastSampleRate = 24000;
+            let combinedAudioData = new Int16Array(0);
+
+            let chunkCounter = 1;
+            const totalChunks = textChunks.length;
+
+            for (const chunk of textChunks) {
+                setStatus(`در حال تولید بخش ${chunkCounter} از ${totalChunks}...`);
+                let prompt = `Say in a ${tone} tone in Persian: ${chunk}`;
+                if (tone === 'like a novel') {
+                    prompt = `Say in a narrative tone, like a story being read aloud, in Persian: ${chunk}`;
+                }
+                
+                let retries = 0;
+                let chunkAudioData = null;
+                while (retries < maxRetries) {
+                    try {
+                        const payload = {
+                            contents: [{
+                                parts: [{ text: prompt }]
+                            }],
+                            generationConfig: {
+                                responseModalities: ["AUDIO"],
+                                speechConfig: {
+                                    voiceConfig: {
+                                        prebuiltVoiceConfig: { voiceName: voice }
+                                    }
+                                }
+                            },
+                            model: "gemini-2.5-flash-preview-tts"
+                        };
+                        const apiKey = "";
+                        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+
+                        const response = await fetch(apiUrl, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+
+                        if (response.ok) {
+                            const result = await response.json();
+                            const part = result?.candidates?.[0]?.content?.parts?.[0];
+                            const audioData = part?.inlineData?.data;
+                            const mimeType = part?.inlineData?.mimeType;
+
+                            if (audioData && mimeType && mimeType.startsWith("audio/")) {
+                                const rateMatch = mimeType.match(/rate=(\d+)/);
+                                const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+                                const pcmData = base64ToArrayBuffer(audioData);
+                                chunkAudioData = new Int16Array(pcmData);
+                                lastSampleRate = sampleRate;
+                                break;
+                            } else {
+                                throw new Error("Invalid audio data from API.");
+                            }
+                        } else {
+                            const delay = baseDelay * Math.pow(2, retries);
+                            console.warn(`API call failed with status ${response.status} (${response.statusText}). Retrying in ${delay}ms...`);
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            retries++;
+                        }
+                    } catch (error) {
+                        console.error(`خطا در تولید بخش ("${chunk}"):`, error);
+                    }
+                }
+
+                if (chunkAudioData) {
+                    const newCombined = new Int16Array(combinedAudioData.length + chunkAudioData.length);
+                    newCombined.set(combinedAudioData, 0);
+                    newCombined.set(chunkAudioData, combinedAudioData.length);
+                    combinedAudioData = newCombined;
+                } else {
+                    setStatus(`خطا در تولید بخش "${chunk}"`);
+                    setLoading(false);
+                    return;
+                }
+                chunkCounter++;
+            }
+
+            if (combinedAudioData.length === 0) {
+                setStatus("خطا: هیچ بخش صوتی معتبری تولید نشد.");
+                setLoading(false);
+                return;
+            }
+            
+            // ذخیره داده‌های خام صوتی در یک بافر برای استفاده در اکولایزر و دانلود
+            audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: lastSampleRate });
+            audioBuffer = audioContext.createBuffer(1, combinedAudioData.length, lastSampleRate);
+            const audioDataAsFloat32 = new Float32Array(combinedAudioData.length);
+            for(let i = 0; i < combinedAudioData.length; i++) {
+                audioDataAsFloat32[i] = combinedAudioData[i] / 32768; // تبدیل PCM16 به Float32
+            }
+            audioBuffer.getChannelData(0).set(audioDataAsFloat32);
+
+            setStatus("تولید صوت با موفقیت انجام شد. آماده پخش و دانلود.");
+            setLoading(false);
+        }
+
+        // تابع برای پخش صوت تولید شده
+        function playGeneratedAudio() {
+            if (!audioBuffer) {
+                setStatus("ابتدا باید صوت را تولید کنید.");
+                return;
+            }
+            // توقف پخش قبلی
+            if (audioBufferSource) audioBufferSource.stop();
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+
+            // ایجاد نودها و فیلترهای صوتی
+            audioBufferSource = audioContext.createBufferSource();
+            audioBufferSource.buffer = audioBuffer;
+            
+            analyser = audioContext.createAnalyser();
+            analyser.fftSize = 256;
+            
+            filters = [
+                // Low-shelf filter for bass
+                audioContext.createBiquadFilter(),
+                // Peaking filter for mid
+                audioContext.createBiquadFilter(),
+                // High-shelf filter for treble
+                audioContext.createBiquadFilter()
+            ];
+
+            // تنظیم فیلترها
+            filters[0].type = 'lowshelf';
+            filters[0].frequency.value = 320;
+            filters[0].gain.value = lowFreqSlider.value;
+
+            filters[1].type = 'peaking';
+            filters[1].frequency.value = 1000;
+            filters[1].Q.value = 1;
+            filters[1].gain.value = midFreqSlider.value;
+
+            filters[2].type = 'highshelf';
+            filters[2].frequency.value = 3200;
+            filters[2].gain.value = highFreqSlider.value;
+            
+            // اتصال نودها در یک زنجیره
+            audioBufferSource.connect(filters[0]);
+            filters[0].connect(filters[1]);
+            filters[1].connect(filters[2]);
+            filters[2].connect(analyser);
+            analyser.connect(audioContext.destination);
+            
+            // شروع پخش
+            audioBufferSource.start(0);
+            drawVisualizer(); // شروع نمایشگر صوتی
+        }
+        
+        // تابع برای به‌روزرسانی گین فیلترها بر اساس اسلایدرها
+        function updateFilterGains() {
+            if (filters.length > 0) {
+                filters[0].gain.value = lowFreqSlider.value;
+                filters[1].gain.value = midFreqSlider.value;
+                filters[2].gain.value = highFreqSlider.value;
+            }
+        }
+        
+        lowFreqSlider.addEventListener('input', updateFilterGains);
+        midFreqSlider.addEventListener('input', updateFilterGains);
+        highFreqSlider.addEventListener('input', updateFilterGains);
+
+        // تابع نمایشگر صوتی
+        function drawVisualizer() {
+            const bufferLength = analyser.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+            
+            const draw = () => {
+                animationFrameId = requestAnimationFrame(draw);
+                
+                analyser.getByteFrequencyData(dataArray);
+
+                canvasCtx.fillStyle = 'rgb(243, 244, 246)'; // رنگ پس‌زمینه
+                canvasCtx.fillRect(0, 0, visualizerCanvas.width, visualizerCanvas.height);
+
+                const barWidth = (visualizerCanvas.width / bufferLength) * 2.5;
+                let barHeight;
+                let x = 0;
+
+                for(let i = 0; i < bufferLength; i++) {
+                    barHeight = dataArray[i];
+                    canvasCtx.fillStyle = `rgb(99, 102, 241)`;
+                    canvasCtx.fillRect(x, visualizerCanvas.height - barHeight / 2, barWidth, barHeight / 2);
+                    x += barWidth + 1;
+                }
+            };
+            draw();
+        }
+
+        // تابع دانلود فایل صوتی با اعمال اکولایزر
+        async function downloadAudio() {
+            if (!audioBuffer) {
+                console.error("فایل صوتی برای دانلود وجود ندارد.");
+                return;
+            }
+
+            setStatus("در حال پردازش و آماده‌سازی برای دانلود...");
+            setLoading(true);
+
+            // ایجاد یک OfflineAudioContext برای پردازش آفلاین
+            const offlineContext = new OfflineAudioContext(1, audioBuffer.length, audioBuffer.sampleRate);
+            
+            // ایجاد سورس و فیلترها در کانتکست آفلاین
+            const offlineSource = offlineContext.createBufferSource();
+            offlineSource.buffer = audioBuffer;
+
+            const offlineFilters = [
+                offlineContext.createBiquadFilter(),
+                offlineContext.createBiquadFilter(),
+                offlineContext.createBiquadFilter()
+            ];
+
+            // تنظیم فیلترهای آفلاین بر اساس مقادیر فعلی اکولایزر
+            offlineFilters[0].type = 'lowshelf';
+            offlineFilters[0].frequency.value = 320;
+            offlineFilters[0].gain.value = lowFreqSlider.value;
+
+            offlineFilters[1].type = 'peaking';
+            offlineFilters[1].frequency.value = 1000;
+            offlineFilters[1].Q.value = 1;
+            offlineFilters[1].gain.value = midFreqSlider.value;
+
+            offlineFilters[2].type = 'highshelf';
+            offlineFilters[2].frequency.value = 3200;
+            offlineFilters[2].gain.value = highFreqSlider.value;
+
+            // اتصال نودها در کانتکست آفلاین
+            offlineSource.connect(offlineFilters[0]);
+            offlineFilters[0].connect(offlineFilters[1]);
+            offlineFilters[1].connect(offlineFilters[2]);
+            offlineFilters[2].connect(offlineContext.destination);
+
+            offlineSource.start(0);
+
+            try {
+                const renderedBuffer = await offlineContext.startRendering();
+                
+                // تبدیل AudioBuffer به PCM16 برای ذخیره در WAV
+                const pcmDataAsFloat32 = renderedBuffer.getChannelData(0);
+                const pcmDataAsInt16 = new Int16Array(pcmDataAsFloat32.length);
+                for (let i = 0; i < pcmDataAsFloat32.length; i++) {
+                    let s = Math.max(-1, Math.min(1, pcmDataAsFloat32[i]));
+                    s = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                    pcmDataAsInt16[i] = s;
+                }
+                
+                // تبدیل به فایل WAV
+                const wavBlob = pcmToWav(pcmDataAsInt16, renderedBuffer.sampleRate);
+                
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = URL.createObjectURL(wavBlob);
+                a.download = 'audio-with-eq.wav';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+
+                setStatus("دانلود فایل صوتی با موفقیت انجام شد.");
+            } catch (error) {
+                console.error("خطا در پردازش آفلاین یا دانلود:", error);
+                setStatus("خطا در دانلود فایل. لطفاً مجدداً تلاش کنید.");
+            } finally {
+                setLoading(false);
+            }
+        }
+        
+        closeModalButton.addEventListener('click', () => {
+            summaryModal.style.display = 'none';
+        });
+
+        generateButton.addEventListener('click', generateAudio);
+        playButton.addEventListener('click', playGeneratedAudio);
+        downloadButton.addEventListener('click', downloadAudio);
+        analyzeToneButton.addEventListener('click', analyzeTone);
+        summarizeButton.addEventListener('click', summarizeText);
+        rewriteButton.addEventListener('click', rewriteText);
+
+    </script>
+</body>
+</html>
